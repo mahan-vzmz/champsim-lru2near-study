@@ -1,122 +1,131 @@
 # ChampSim Cache Replacement Study
 
-This repository contains a reproducible cache-replacement study for ChampSim.
-It compares the standard `LRU` policy with a custom `lru2near` policy and
-includes an independent RISC-V RV64 implementation of the assignment's
-`find_victim` algorithm.
+> Custom LLC replacement policy that selects eviction victims based on **proximity to the last accessed way**, implemented in both C++ (ChampSim module) and RISC‑V RV64 assembly.
 
-## Project goals
+[![Language: C++](https://img.shields.io/badge/C%2B%2B-17-blue.svg)](replacement/lru2near/)
+[![Language: RISC‑V ASM](https://img.shields.io/badge/RISC--V-RV64-orange.svg)](rv64_find_victim/)
+[![Tests: 7/7](https://img.shields.io/badge/RV64_tests-7%2F7_passed-brightgreen.svg)](rv64_find_victim/)
+[![Simulator: ChampSim](https://img.shields.io/badge/ChampSim-2026--04-purple.svg)](https://github.com/ChampSim/ChampSim)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-The custom policy follows this rule:
+---
 
-1. Find the two ways with the oldest timestamps.
-2. Measure each candidate's distance from `last_way`.
-3. Evict the candidate whose way index is closer to `last_way`.
-4. If the distances are equal, evict the older candidate.
+## Algorithm
 
-The policy name is written as `lru2near` throughout this repository. The
-assignment PDF also uses the name `near2lru` in some places; both names refer to
-the same policy.
+Standard LRU always evicts the **single oldest** cache block. The custom `lru2near` policy refines this by considering **spatial proximity**:
 
-## Repository layout
+```mermaid
+flowchart TD
+    A["Scan all ways in the set"] --> B["Find the 2 ways with the<br/>oldest timestamps"]
+    B --> C["Compute distance of each<br/>candidate from last_way"]
+    C --> D{"Which candidate<br/>is closer?"}
+    D -- "Candidate A is closer" --> E["Evict A"]
+    D -- "Candidate B is closer" --> F["Evict B"]
+    D -- "Equal distance" --> G["Evict the older one<br/>(tie‑break)"]
+```
+
+> The policy is named `lru2near` throughout this repository.  
+> The assignment PDF also refers to it as `near2lru`; both names describe the same policy.
+
+---
+
+## Repository Layout
 
 ```text
-replacement/lru2near/       ChampSim replacement-policy implementation
-lru2near_config.json         ChampSim configuration for the custom policy
-lru_config.json              ChampSim configuration for baseline LRU
-rv64_find_victim/            Standalone RV64 assembly implementation and tests
+replacement/lru2near/
+├── lru2near.h              C++ header — class declaration
+└── lru2near.cc             C++ source — find_victim / fill / update
+
+rv64_find_victim/
+├── find_victim.S           RISC‑V RV64 assembly implementation
+├── test_find_victim.c      C test harness (7 test cases)
+├── Makefile                Cross‑compile & QEMU runner
+└── README.md               ABI reference & build instructions
+
+lru2near_config.json        ChampSim config for the custom policy
+lru_config.json             ChampSim config for baseline LRU
 ChampSim_LRU_vs_lru2near_Report.md
                             Detailed experiment report (Persian)
 ```
 
-The RV64 program is intentionally standalone. It validates the required
-assembly function through `qemu-riscv64`; it is not linked into the x86-64
-ChampSim executable. The long-trace experiments use the ChampSim policy under
-`replacement/lru2near/`.
+---
 
-## ChampSim experiments
+## Experiment Results
 
-Both policies were run with the same settings:
+Both policies were benchmarked under identical conditions on two SPEC CPU 2017 traces:
 
 | Parameter | Value |
-| --- | ---: |
-| Warmup instructions | 20,000,000 |
-| Simulation instructions | 180,000,000 |
+|---|---:|
+| Simulator | ChampSim `2026‑04` |
+| Warmup | 20 M instructions |
+| Simulation | 180 M instructions |
 | Cores | 1 |
-| Workloads | `605.mcf_s-472B`, `619.lbm_s-2677B` |
 
-Final measurements:
+### Performance Comparison
 
-| Workload | Policy | IPC | LLC MPKI | LLC hit rate |
-| --- | --- | ---: | ---: | ---: |
-| `605.mcf` | LRU | 0.2443 | 49.692333 | 8.692422% |
-| `605.mcf` | lru2near | 0.2442 | 49.690722 | 8.695951% |
-| `619.lbm` | LRU | 0.4441 | 47.631732 | 44.265542% |
-| `619.lbm` | lru2near | 0.4439 | 47.631677 | 44.265922% |
+| Workload | Policy | IPC | LLC MPKI | LLC Hit Rate |
+|---|---|---:|---:|---:|
+| `605.mcf_s` | LRU | 0.2443 | 49.6923 | 8.69% |
+| `605.mcf_s` | **lru2near** | 0.2442 | 49.6907 | 8.70% |
+| `619.lbm_s` | LRU | 0.4441 | 47.6317 | 44.27% |
+| `619.lbm_s` | **lru2near** | 0.4439 | 47.6317 | 44.27% |
 
-The custom policy reduced LLC misses slightly in both workloads, but did not
-improve IPC for these traces. The differences are very small, so the report
-also discusses the precision of ChampSim's printed IPC values.
+**Key findings:**
+- `lru2near` reduced LLC misses slightly in both workloads (−290 for mcf, −10 for lbm)
+- IPC differences are below 0.06% — within ChampSim's display precision
+- Way‑proximity alone is not a strong predictor of future block reuse for these traces
 
-See [`ChampSim_LRU_vs_lru2near_Report.md`](ChampSim_LRU_vs_lru2near_Report.md)
-for raw counters, formulas, calculations, and workload-by-workload analysis.
+See the [full experiment report](ChampSim_LRU_vs_lru2near_Report.md) for raw counters, formulas, and workload‑by‑workload analysis.
 
-## RV64 assembly test
+---
 
-Requirements on Ubuntu:
+## RV64 Assembly Test
 
-- `riscv64-linux-gnu-gcc`
-- `qemu-riscv64`
+The `find_victim` algorithm is independently implemented in RISC‑V RV64 assembly as a pure **leaf function** (no stack, caller‑saved registers only).
 
-Run:
+**Function ABI:**
+
+| Register | Direction | Meaning |
+|---|---|---|
+| `a0` | input | Address of the 64‑bit timestamp array |
+| `a1` | input | Number of ways |
+| `a2` | input | `last_way` index |
+| `a0` | output | Selected victim way |
+
+**Running the tests** (requires `riscv64-linux-gnu-gcc` and `qemu-riscv64`):
 
 ```bash
 cd rv64_find_victim
-make clean
-make test
+make clean && make test
 ```
 
-Expected result:
-
 ```text
+[PASS] PDF example: nearest of ways 1 and 6
+[PASS] oldest wins when it is closer
+[PASS] older candidate wins an equal-distance tie
+[PASS] scan keeps the two smallest timestamps
+[PASS] two-way set
+[PASS] one-way defensive case
+[PASS] zero-way defensive case
+
 7/7 tests passed
 ```
 
-The function ABI is:
+---
 
-| Register | Meaning |
-| --- | --- |
-| `a0` input | Address of the first 64-bit timestamp |
-| `a1` input | Number of ways |
-| `a2` input | `last_way` |
-| `a0` output | Selected victim way |
+## Technologies
 
-The test suite covers the PDF example, oldest-candidate selection, equal
-distance tie-breaking, two-way sets, and defensive one-way/zero-way inputs.
+| Area | Tool |
+|---|---|
+| Simulator | [ChampSim](https://github.com/ChampSim/ChampSim) `2026‑04` |
+| Policy code | C++17 |
+| Assembly | RISC‑V RV64GC |
+| Cross‑compilation | `riscv64-linux-gnu-gcc` |
+| Emulation | QEMU user‑mode (`qemu-riscv64`) |
+| Benchmarks | SPEC CPU 2017 (`605.mcf_s`, `619.lbm_s`) |
 
-## Reproducing the counter summary
-
-After running ChampSim and storing its output under `results/`, extract the
-relevant counters with:
-
-```bash
-for f in \
-  results/mcf_lru.log \
-  results/final_mcf_lru2near.log \
-  results/lbm_lru.log \
-  results/final_lbm_lru2near.log
-do
-  echo
-  echo "===== $f ====="
-  grep 'CPU 0 cumulative IPC' "$f" | tail -n 1
-  grep 'LLC TOTAL' "$f" | tail -n 1
-done
-```
-
-Trace files are not included in this repository because they are large
-generated inputs. Build products, logs, and local result files should remain
-untracked.
+---
 
 ## License
 
-MIT
+This project is licensed under the [MIT License](LICENSE).

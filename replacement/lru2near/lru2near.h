@@ -6,6 +6,21 @@
 #include "cache.h"
 #include "modules.h"
 
+/**
+ * lru2near — Proximity-aware LRU cache replacement policy.
+ *
+ * Unlike standard LRU (which always evicts the single oldest block),
+ * lru2near selects the victim from the two oldest cache ways based on
+ * spatial proximity to the most recently accessed way in the same set:
+ *
+ *   1. Find the two ways with the smallest (oldest) timestamps.
+ *   2. Compute the absolute distance of each candidate from last_way.
+ *   3. Evict the candidate that is closer to last_way.
+ *   4. Break ties in favor of the older candidate.
+ *
+ * This policy is designed as a drop-in ChampSim replacement module
+ * compatible with the 2026-04 module interface.
+ */
 class lru2near : public champsim::modules::replacement
 {
   long NUM_SET;
