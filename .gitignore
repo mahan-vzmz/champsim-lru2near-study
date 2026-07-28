@@ -1,0 +1,25 @@
+# Build products
+/bin/
+**/test_find_victim
+*.o
+
+# Local ChampSim outputs and logs
+*.log
+/results/
+
+# Large generated traces
+/traces/
+
+# Local/editor files
+.cache/
+.vscode/
+*.swp
+*.orig
+
+# ChampSim generated config
+.csconfig/
+_configuration.mk
+absolute.options
+module.options
+global.options
+__pycache__/
