@@ -75,7 +75,7 @@ Both policies were benchmarked under identical conditions on two SPEC CPU 2017 t
 - IPC differences are below 0.06% — within ChampSim's display precision
 - Way‑proximity alone is not a strong predictor of future block reuse for these traces
 
-See the [full experiment report](ChampSim_LRU_vs_lru2near_Report.md) for raw counters, formulas, and workload‑by‑workload analysis.
+See the full experiment report: [English](ChampSim_LRU_vs_lru2near_Report_en.md) | [فارسی](ChampSim_LRU_vs_lru2near_Report.md)
 
 ---
 
